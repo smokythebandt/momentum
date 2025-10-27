@@ -1,0 +1,609 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+<!-- Momentum: rAF gate + mobile stacking CSS -->
+<script>
+(function(){
+  if (window.__MOMENTUM_GATE__) return;
+  window.__MOMENTUM_GATE__ = true;
+  var _origRAF = window.requestAnimationFrame || function(cb){ return setTimeout(cb,16); };
+  var _queue = [];
+  window.__MOMENTUM_RAF_ORIG__ = _origRAF;
+  window.__MOMENTUM_RAF_QUEUE__ = _queue;
+  window.requestAnimationFrame = function(cb){ _queue.push(cb); return 0; };
+})();
+</script>
+<style>
+@media (max-width: 768px){
+  .app{ display:grid; grid-template-columns:1fr !important; gap:12px; }
+  /* Ensure game panel appears above deck/pdf on small screens */
+  .momentum-game-panel{ order:1 !important; width:100% !important; }
+  .momentum-deck-panel{ order:2 !important; width:100% !important; }
+  /* Make iframes/pdfs scale full width */
+  .momentum-deck-panel iframe, .momentum-deck-panel embed { width:100% !important; height:60vh !important; }
+}
+/* keep the Start button visually matching other controls */
+.momentum-start-btn{
+  min-height:40px;padding:8px 14px;border-radius:10px;
+  border:1px solid rgba(255,255,255,.2); background:#111; color:#fff; cursor:pointer;
+}
+</style>
+
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Momentum Demo — Tetris (Vault + Toast)</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css"/>
+
+<style>#ad .ad-actions{display:none!important}</style>
+
+<style>
+.vault-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.vault-thumbs{display:flex;gap:8px}
+.vault-thumb{
+  width:30px;height:30px;border-radius:50%;
+  display:grid;place-items:center;cursor:pointer;
+  color:#e8feff;background:rgba(0,229,255,.10);
+  border:1px solid rgba(0,229,255,.35);
+  box-shadow:0 0 0 0 rgba(0,229,255,0);
+  transition:box-shadow .25s ease,transform .15s ease,background .2s ease;
+}
+.vault-thumb:hover{
+  background:rgba(0,229,255,.20);
+  box-shadow:0 0 14px 2px rgba(0,229,255,.35);
+  transform:translateY(-1px);
+}
+.vault-like{border-color:rgba(0,255,140,.55)}
+.vault-dislike{border-color:rgba(255,0,80,.55)}
+</style>
+
+
+<style>
+.layout-2col{display:grid;grid-template-columns:2fr 1fr;gap:16px;align-items:start}
+@media (max-width:980px){.layout-2col{grid-template-columns:1fr} .right-col{display:none}}
+.right-col{min-height:1px}
+</style>
+
+
+<!-- Momentum start gate (HEAD) -->
+<script>
+(function(){
+  if (window.__MOMENTUM_GATE__) return;
+  window.__MOMENTUM_GATE__ = true;
+  // Gate rAF so game won't animate until user starts
+  var _origRAF = window.requestAnimationFrame || function(cb){ return setTimeout(cb,16); };
+  var _queue = [];
+  window.__MOMENTUM_RAF_ORIG__ = _origRAF;
+  window.__MOMENTUM_RAF_QUEUE__ = _queue;
+  window.requestAnimationFrame = function(cb){ _queue.push(cb); return 0; };
+})();
+</script>
+
+</head>
+<body>
+
+
+
+
+<header>
+  <div class="brand">
+    <img src="/static/assets/ad5.png" alt="Momentum logo"/>
+    <div>
+      <h1>Momentum Demo — Tetris (Playable)</h1>
+      <p>Turning moments into markets.</p>
+    </div>
+  </div>
+  <a class="btn" href="/api/health" target="_blank" rel="noopener">API Health</a>
+</header>
+
+<main>
+  <div class="ui">
+    <button id="vaultBtn" class="vault-btn" title="Open Vault" aria-label="Open Vault">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="12" r="8" stroke="#00e5ff" stroke-width="2"/>
+        <rect x="10.2" y="10.2" width="3.6" height="3.6" rx="1" fill="#00e5ff"/>
+        <circle cx="17.5" cy="12" r="1.4" fill="#00e5ff"/>
+      </svg>
+      <span>Vault</span>
+    </button>
+    <button id="pauseToggle" class="vault-btn" title="Pause/Resume (P)" aria-label="Pause or Resume">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="7" y="5" width="3.5" height="14" rx="1" stroke="#00e5ff" stroke-width="2"/>
+        <rect x="13.5" y="5" width="3.5" height="14" rx="1" stroke="#00e5ff" stroke-width="2"/>
+      </svg>
+      <span>Pause (P)</span>
+    </button>
+    <button id="metricsBtn" class="vault-btn" title="Metrics" aria-label="Open metrics"><span>Metrics</span></button>
+    <div class="legend"><b>Controls</b> — ←/→ move, ↑ rotate, ↓ soft drop, Space hard drop</div>
+  </div>
+  <div class="layout"><div class="left-col"><canvas id="board" width="300" height="600"></canvas></div><aside id="deckPanel"><article class="deck-text">
+<p>Momentum</p>
+<div style='height:8px'></div>
+<p>Build your game’s momentum — one moment at a time.</p>
+<div style='height:8px'></div>
+<p>Momentum turns natural pauses in digital experiences into monetized micro-moments.</p>
+<p>Ads appear only during idle or transition states — never interrupting the experience.</p>
+<div style='height:8px'></div>
+<p>Where others interrupt, Momentum flows.</p>
+<p>Where others demand, Momentum invites.</p>
+<div style='height:8px'></div>
+<p>THE PROBLEM</p>
+<div style='height:8px'></div>
+<p>Modern advertising measures everything — except what matters.</p>
+<div style='height:8px'></div>
+<p>Brands chase impressions, CTR, and CPM, yet none of these metrics build genuine connection.</p>
+<p>Most ads are “viewed” when only half the pixels are visible for two seconds — and 15–20% of all digital ad spend is wasted on impressions no real person ever engages with.</p>
+<div style='height:8px'></div>
+<p>But the deepest flaw in advertising isn’t just noise — it’s misalignment.</p>
+<p>Decades of “targeted marketing” still can’t connect buyers with the products they actually want.</p>
+<p>Algorithms predict behavior from shallow data, not real intent.</p>
+<div style='height:8px'></div>
+<p>Personalization has become the most underdeveloped opportunity and the biggest failure in actionable ad reception.</p>
+<p>It never learned to ask — only to assume.</p>
+<div style='height:8px'></div>
+<p>So brands keep guessing.</p>
+<p>Developers keep embedding intrusive formats.</p>
+<p>Audiences keep tuning out.</p>
+<p>And billions in creative, authentic potential are wasted on unwanted noise.</p>
+<div style='height:8px'></div>
+<p>Advertising forgot the human rhythm of attention — and the value of consent.</p>
+<div style='height:8px'></div>
+<p>THE SOLUTION</p>
+<div style='height:8px'></div>
+<p>Momentum restores authenticity by aligning timing, context, and consent.</p>
+<p>It replaces forced targeting with user-directed personalization through the Vault, and evolves seamlessly from Lite SDK to Pro Network, ultimately spanning every screen and every message — commercial, cultural, or civic.</p>
+<div style='height:8px'></div>
+<p>The Vault: Personalized, Private, User-Controlled</p>
+<div style='height:8px'></div>
+<p>The Vault is more than a saved-ad library — it’s a consent-driven personalization hub for all forms of messaging.</p>
+<p>When users first open it, they can optionally complete a short demographic and preference survey that powers meaningful ad and message matching — entirely under their control.</p>
+<div style='height:8px'></div>
+<p>Users can choose to share:</p>
+<div style='height:8px'></div>
+<p>Basic Demographics: gender, age range, location (state/city).</p>
+<div style='height:8px'></div>
+<p>Cultural Preferences: political affiliation, sexual orientation, religion — all optional.</p>
+<div style='height:8px'></div>
+<p>Interest Tags: customizable hashtags like #sports, #fashion, #tech, #gaming, #travel, #faith, #activism, and more.</p>
+<div style='height:8px'></div>
+<p>Nothing is required.</p>
+<p>Every data point is opt-in, editable, removable, and stored privately.</p>
+<div style='height:8px'></div>
+<p>This creates a self-curated identity layer that gives advertisers, creators, and organizations authentic insight while giving audiences total control.</p>
+<p>No tracking. No scraping. No guessing.</p>
+<p>Just user-approved context — for any kind of message.</p>
+<div style='height:8px'></div>
+<p>How It Works</p>
+<div style='height:8px'></div>
+<p>Seamless SDK Integration</p>
+<p>In its early phase, Momentum operates as a lightweight enhancement layer on top of existing ad providers such as AdMob and Unity Ads. This ensures immediate compatibility and revenue generation for developers while Momentum’s Vault and analytics systems begin gathering meaningful engagement data. Once sustainable revenue and adoption are achieved, Momentum will expand into its own direct-serve API and analytics network, offering a fully transparent ecosystem with unified reporting, developer dashboards, and first-party campaign delivery.</p>
+
+<p>Works across Unity, Godot, and Unreal.</p>
+<p>Lightweight SDK (<1 MB) installs in minutes.</p>
+<p>Momentum Lite integrates immediately with existing ad networks (AdMob, Unity Ads, etc.).</p>
+<div style='height:8px'></div>
+<p>Adaptive Ad Engine</p>
+<p>/api/ads/next serves micro-ads during pauses.</p>
+<p>/api/vault/add stores every ad — viewed or saved — to the Vault, building a unique ad history in real time.</p>
+<div style='height:8px'></div>
+<p>Vault as Living Memory</p>
+<p>At first, users see a broad, unrestricted mix of ads and messages.</p>
+<p>As they interact, skip, or save, Momentum refines delivery — replacing generic exposure with material aligned to their chosen preferences.</p>
+<p>Until personalization is complete, the system runs open to collect authentic first-party behavioral data — a self-training network that improves relevance without surveillance.</p>
+<div style='height:8px'></div>
+<p>Transition to Momentum Pro</p>
+<p>As adoption grows, the SDK upgrades from Lite (network-agnostic) to Pro, enabling Momentum to serve its own ads and messages directly through the API, cutting out intermediaries. During the transition period, existing ad network integrations remain supported — allowing developers to continue earning from their current providers while Momentum phases in its Pro API + analytics infrastructure. During the transition period, existing ad network integrations remain supported — allowing developers to continue earning from their current providers while Momentum phases in its Pro API + analytics infrastructure.</p>
+<p>This evolution turns Momentum from an SDK into a universal media layer, capable of running on any screen surface — phones, game consoles, vending machines, digital billboards, smart TVs, YouTube, X (Twitter), and beyond.</p>
+<div style='height:8px'></div>
+<p>Typical TV commercials last 15–30 seconds; Momentum compresses that into 6-second — the ideal duration for modern attention spans, proven to retain recall without irritation.</p>
+<div style='height:8px'></div>
+<p>WHY IT WORKS</p>
+<div style='height:8px'></div>
+<p>Momentum is not just another ad format — it’s a behavioral leap in how attention is earned, stored, and recalled.</p>
+<div style='height:8px'></div>
+<p>1. Based on How Memory Works</p>
+<div style='height:8px'></div>
+<p>Cognitive research shows that short, contextually timed exposures — especially during natural pauses — are far more memorable than long, forced interruptions.</p>
+<p>By appearing during these micro-moments when the brain resets between tasks, Momentum enters the “neutral attention window” — when information is absorbed efficiently and without resistance.</p>
+<div style='height:8px'></div>
+<p>Momentum doesn’t fight attention; it flows with cognitive rhythm, making recall effortless rather than forced.</p>
+<div style='height:8px'></div>
+<p>2. Repetition Without Rejection</p>
+<div style='height:8px'></div>
+<p>Traditional ads overwhelm audiences with repetition until they disengage.</p>
+<p>Momentum uses micro-impressions — short, spaced exposures that reinforce recognition without annoyance.</p>
+<p>This mirrors the Ebbinghaus Forgetting Curve principle: spaced reminders outperform long, intrusive messages for long-term recall.</p>
+<div style='height:8px'></div>
+<p>3. Context Over Coercion</p>
+<div style='height:8px'></div>
+<p>When a message appears naturally during a pause, it aligns with the audience’s mental pacing.</p>
+<p>This creates associative relevance — the ad feels like part of the flow, not an interruption.</p>
+<p>Neuroscience shows that contextually timed messages activate reward-center processing, not avoidance.</p>
+<div style='height:8px'></div>
+<p>4. Data Grounded, Not Data Driven</p>
+<div style='height:8px'></div>
+<p>Where legacy networks chase surveillance data, Momentum builds first-party trust data through Vault interactions.</p>
+<p>Every save, skip, or preference adjustment refines targeting without invading privacy — forming a psychological contract of control that sustains engagement.</p>
+<div style='height:8px'></div>
+<p>People don’t resist personalization when they control it — they participate in it.</p>
+<div style='height:8px'></div>
+<p>5. Statistically Aligned With Reality</p>
+<div style='height:8px'></div>
+<p>70 % of users skip or ignore traditional digital ads.</p>
+<div style='height:8px'></div>
+<p>Forced ads show < 3 % recall after 24 hours.</p>
+<div style='height:8px'></div>
+<p>Contextual micro-ads shown during natural pauses achieve 2–3× higher recall (Google / IAB 2021–2023).</p>
+<div style='height:8px'></div>
+<p>Momentum applies these principles intelligently — across all screens, everywhere attention happens.</p>
+<div style='height:8px'></div>
+<p>REVENUE MODEL</p>
+<div style='height:8px'></div>
+<p>Developers and partners earn from net ad revenue of their chosen networks (Unity, AdMob, etc.).</p>
+<p>In the initial rollout, Momentum routes ads through these existing networks at a low, performance-based rate to prove stability and scalability before launching its own direct-serve marketplace.</p>
+<p>As an incentive for early adopters, the first five development partners who integrate the Momentum SDK will receive a <b>50% discount on Momentum’s 10% fee</b> for <b>five years</b>, reducing their platform share to just <b>5%</b>. This rewards the studios that help establish the network’s foundation and ensures shared long-term growth.</p>
+
+<div style='height:8px'></div>
+<p></p>
+<div style='height:8px'></div>
+<p>Momentum earns a 10 % performance-based share of each partner’s net ad revenue processed through the platform — only when you earn.</p>
+<div style='height:8px'></div>
+<p>No upfront fees, no subscriptions, no arbitrary cuts on gross income.</p>
+<p>Momentum is challenging the ad-tech status quo by building an API that <b>serves developers, not intermediaries</b>. Where traditional ad networks inflate margins through layers of resellers and mediators, Momentum simplifies the chain — directing more value to creators while delivering transparency, analytics, and control that legacy systems refuse to offer.</p>
+<div style='height:8px'></div>
+<p>Path Forward: From SDK to Global Network</p>
+<div style='height:8px'></div>
+<p>Lite Phase — Plug-in SDK integrates with existing ad networks; builds adoption.</p>
+<div style='height:8px'></div>
+<p>Pro Phase — Adds analytics, JWT auth, and direct advertiser access via API.</p>
+<div style='height:8px'></div>
+<p>Network Phase — Momentum serves its own ads through the API, enabling distribution on games, social feeds, TV, and out-of-home displays, and opening advertising to every voice — commercial, nonprofit, political, or cultural — within transparent, opt-in parameters.</p>
+<div style='height:8px'></div>
+<p>Momentum becomes the first truly cross-platform, consent-based communications network — one that replaces intrusive targeting with honest, user-approved connection.</p>
+<div style='height:8px'></div>
+<p>ADVANCED ANALYTICS</p>
+<div style='height:8px'></div>
+<p>Momentum’s Pro Dashboard gives partners insight into:</p>
+<div style='height:8px'></div>
+<p>Real-time ad performance & engagement</p>
+<div style='height:8px'></div>
+<p>Completion rates & attention time</p>
+<div style='height:8px'></div>
+<p>Vault saves & revisit metrics</p>
+<div style='height:8px'></div>
+<p>CSV export and API endpoints for analytics integration</p>
+<div style='height:8px'></div>
+<p>Momentum Lite runs on FastAPI + SQLite — portable and instantly deployable.</p>
+<p>Momentum Pro scales with PostgreSQL, JWT authentication, and full partner analytics — supporting multi-studio dashboards and cross-platform reporting.</p>
+<div style='height:8px'></div>
+<p>Data fuels better creative, not surveillance.</p>
+<p>Every metric respects user choice and developer transparency.</p>
+<div style='height:8px'></div>
+<p>COMPETITIVE ADVANTAGE</p>
+<div style='height:8px'></div>
+<p>Zero gameplay interruption</p>
+<div style='height:8px'></div>
+<p>Lightweight SDK footprint</p>
+<div style='height:8px'></div>
+<p>Offline & low-bandwidth compatible</p>
+<div style='height:8px'></div>
+<p>Fully customizable ad sequencing & design</p>
+<div style='height:8px'></div>
+<p>Privacy-first: no mic, camera, or behavioral tracking</p>
+<div style='height:8px'></div>
+<p>Lite→Pro→Network evolution: starts plug-and-play, scales globally</p>
+<div style='height:8px'></div>
+<p>Works across all screens — games, web, mobile, TV, social, out-of-home, and public media</p>
+<div style='height:8px'></div>
+<p>Built on FastAPI + SQLite (Lite) / PostgreSQL + JWT analytics (Pro)</p>
+<div style='height:8px'></div>
+<p>Ready for Railway or Render deployment</p>
+<div style='height:8px'></div>
+<p>Momentum doesn’t compete with ads — it redefines communication.</p>
+<div style='height:8px'></div>
+<p>ROADMAP (LIVE & EXPANDING)</p>
+<div style='height:8px'></div>
+<p>Q4 2025 — LIVE MILESTONE ACHIEVED</p>
+<div style='height:8px'></div>
+<p>Momentum Lite and Momentum Pro builds complete and operational.</p>
+<div style='height:8px'></div>
+<p>Successful live deployment on Railway featuring a Tetris-style interactive demo that demonstrates seamless ad transitions between gameplay and idle states.</p>
+<div style='height:8px'></div>
+<p>Proof of Concept validated: SDK integration, FastAPI backend, and ad-serving flow confirmed in a working live environment.</p>
+<div style='height:8px'></div>
+<p>Backend architecture verified: FastAPI + SQLite (Lite) and PostgreSQL + JWT-ready (Pro) frameworks tested in production.</p>
+<div style='height:8px'></div>
+<p>Q1 2026 — SCALING PHASE</p>
+<div style='height:8px'></div>
+<p>Public beta onboarding for 3–5 indie partners using the Railway proof-of-concept build.</p>
+<div style='height:8px'></div>
+<p>Integration of analytics export, JWT partner login, and ad-performance dashboards (Pro).</p>
+<div style='height:8px'></div>
+<p>Begin advertiser-side API testing and onboarding pipeline.</p>
+<div style='height:8px'></div>
+<p>Q2 2026 — NETWORK EXPANSION</p>
+<div style='height:8px'></div>
+<p>Rollout of Momentum Ad API for direct-serve campaigns (no 3rd-party mediation).</p>
+<div style='height:8px'></div>
+<p>Extend compatibility to smart TVs, vending machines, and public display surfaces.</p>
+<div style='height:8px'></div>
+<p>Pilot integrations with YouTube Shorts, X (Twitter), and other reel-based apps.</p>
+<div style='height:8px'></div>
+<p>Q3 2026 — POLITICAL & CULTURAL EXPANSION</p>
+<div style='height:8px'></div>
+<p>Introduce secure opt-in channels for political campaigns, nonprofits, and social causes to deliver transparent micro-messages within Momentum’s consent-based framework.</p>
+<div style='height:8px'></div>
+<p>Launch first cross-sector pilot involving commercial + civic content.</p>
+<div style='height:8px'></div>
+<p>Q4 2026 — GROWTH & INVESTMENT PREP</p>
+<div style='height:8px'></div>
+<p>Expand to small-studio, education, and public interest developers.</p>
+<div style='height:8px'></div>
+<p>Begin pilot campaigns with direct advertisers and organizations using the Momentum API.</p>
+<div style='height:8px'></div>
+<p>Finalize investor reporting suite and prepare Series A funding round.</p>
+<div style='height:8px'></div>
+<p>TEAM</p>
+<div style='height:8px'></div>
+<p>Andrew Wolff</p>
+<p>Creative Architect | Affect Industries</p>
+<p>Blending design, psychology, and technology to build resonance-based media systems.</p>
+<div style='height:8px'></div>
+<p>CLOSING</p>
+<div style='height:8px'></div>
+<p>Momentum turns moments into memories — and memories into movements.</p>
+<p>It doesn’t chase attention; it cultivates recognition.</p>
+<div style='height:8px'></div>
+<p>Developers, creators, and organizations deserve a platform that respects creativity and choice.</p>
+<p>Momentum delivers it — ethical, adaptive, and built for every screen and every voice on Earth.</p>
+<div style='height:8px'></div>
+<p>Build your momentum — one moment at a time.</p>
+</article></aside></div>
+  <!-- ===== Right Panel: Full Deck Text ===== -->
+  
+
+
+  <div id="ad" class="hidden">
+    <img id="adSlide" class="ad-slide" src="/static/assets/ad1.png" alt="Ad slide"/>
+    <div class="ad-actions">
+      <button class="approve">Approve</button>
+      <button class="disapprove">Disapprove</button>
+      <button class="ban">Ban</button>
+    </div>
+  </div>
+
+  
+  <div id="metricsModal" class="metrics-modal hidden" role="dialog" aria-modal="true" aria-labelledby="metricsTitle">
+    <div class="metrics-wrap">
+      <header class="metrics-head">
+        <h2 id="metricsTitle">Metrics Overview</h2>
+        <button id="metricsClose" class="pill">Close</button>
+      </header>
+      <div class="metric-cards">
+        <section class="metric-card">
+          <h3>Developer Metrics (Session)</h3>
+          <ul>
+            <li>Ads Shown: <span id="m_ads">0</span></li>
+            <li>Likes: <span id="m_likes">0</span></li>
+            <li>Dislikes: <span id="m_dislikes">0</span></li>
+            <li>Replays: <span id="m_replays">0</span></li>
+            <li>Viewable Rate: 92%</li>
+            <li>Avg View Time: 4.7s</li>
+            <li>Offer CTR: 2.0%</li>
+            <li>Vault Revisit Rate: 11%</li>
+            <li>Sentiment: +0.30</li>
+            <li>Drop Risk: 0.9%</li>
+          </ul>
+        </section>
+        <section class="metric-card">
+          <h3>Advertiser Metrics (Mock Campaign)</h3>
+          <ul>
+            <li>Reach: 12,480</li>
+            <li>Frequency: 1.8</li>
+            <li>Completion (6s): 90%</li>
+            <li>Viewability (MRC): 95%</li>
+            <li>Offer CTR: 2.0%</li>
+            <li>Replay Rate: 3.8%</li>
+            <li>Conversions: 180</li>
+            <li>Est. ROAS: 2.4×</li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div id="prefsModal" class="prefs-modal hidden" role="dialog" aria-modal="true" aria-labelledby="prefsTitle">
+    <div class="prefs-wrap">
+      <header class="prefs-head">
+        <h2 id="prefsTitle">Preferences</h2>
+        <button id="prefsClose" class="pill">Close</button>
+      </header>
+      <div class="prefs-body">
+        <p>Choose the categories you like seeing:</p>
+        <div class="grid2">
+          <label><input type="checkbox" value="Sports"> Sports</label>
+          <label><input type="checkbox" value="Tech"> Tech</label>
+          <label><input type="checkbox" value="Gaming"> Gaming</label>
+          <label><input type="checkbox" value="Politics"> Politics</label>
+          <label><input type="checkbox" value="Fashion"> Fashion</label>
+          <label><input type="checkbox" value="News"> News</label>
+          <label><input type="checkbox" value="Travel"> Travel</label>
+          <label><input type="checkbox" value="Food"> Food</label>
+        </div>
+        <div class="prefs-toggles">
+          <label><input type="checkbox" value="explicit"> Allow explicit content advertising</label><br/>
+          <label><input type="checkbox" value="nogambling"> Turn off gambling</label>
+        </div>
+        <div class="prefs-actions">
+          <button id="prefsReset" class="pill">Reset</button>
+          <button id="prefsSave" class="pill primary">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+<div id="savedToast" class="saved-toast" role="status" aria-live="polite">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="8" stroke="#00e5ff" stroke-width="2"/>
+      <rect x="10.2" y="10.2" width="3.6" height="3.6" rx="1" fill="#00e5ff"/>
+    </svg>
+    <span>Saved to Vault</span>
+  </div>
+
+  <div id="vault" class="vault hidden" role="dialog" aria-modal="true" aria-labelledby="vaultTitle">
+    <div class="vault-card">
+      <header class="vault-header"><button id="prefsOpen" class="pill" style="position:absolute; right:16px; top:12px;">Preferences</button>
+        <h2 id="vaultTitle">Momentum Vault</h2>
+        <button id="vaultClose" class="vault-close" aria-label="Close Vault">×</button>
+      </header>
+      <div class="vault-body">
+        <div class="vault-summary"><span id="seenCount">0</span> ads seen this session</div>
+        <ul id="seenList" class="seen-list"></ul>
+        <div class="prefs">
+          <h3>Preferences (coming soon)</h3>
+          <label class="pref"><input type="checkbox" disabled checked> Show brand-safe ads</label>
+          <label class="pref"><input type="checkbox" disabled> Favor indie brands</label>
+          <label class="pref"><input type="checkbox" disabled> Personalize by gameplay stats</label>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer><small>© 2025 Affect Industries — Momentum</small></footer>
+
+<script src="/static/tetris.js"></script>
+<script>
+(function(){
+  var _raf = window.requestAnimationFrame.bind(window);
+  var paused = false;
+  window.requestAnimationFrame = function(cb){
+    if(paused) return 0;
+    return _raf(cb);
+  };
+  function setPaused(p){
+    paused = !!p;
+    var badge = document.getElementById('pauseBadge');
+    if(badge) badge.style.display = paused ? 'flex' : 'none';
+    var btn = document.getElementById('pauseToggle');
+    if(btn){
+      var span = btn.querySelector('span');
+      if(span) span.textContent = paused ? 'Resume (P)' : 'Pause (P)';
+    }
+  }
+  var block = new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' ','Space','Spacebar']);
+  window.addEventListener('keydown', function(e){
+    if(e.key && (e.key.toLowerCase() === 'p')){ setPaused(!paused); e.preventDefault(); return; }
+    if(paused && (block.has(e.key) || block.has(e.code))){ e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+  window.addEventListener('DOMContentLoaded', function(){
+    var btn = document.getElementById('pauseToggle');
+    if(btn){ btn.addEventListener('click', function(){ setPaused(!paused); }); }
+  });
+})();
+</script>
+
+
+<script>
+(function(){
+  function addThumbs(){
+    var list = document.querySelector('#seenList, #vaultList, .vault-list');
+    if(!list) return;
+    Array.from(list.children).forEach(function(item){
+      if(item.querySelector('.vault-thumbs')) return;
+      item.classList.add('vault-row');
+      var thumbs = document.createElement('div');
+      thumbs.className = 'vault-thumbs';
+      var up = document.createElement('button');
+      up.className = 'vault-thumb vault-like'; up.title='See more'; up.setAttribute('aria-label','See more'); up.textContent='👍';
+      var down = document.createElement('button');
+      down.className = 'vault-thumb vault-dislike'; down.title="Don't see anymore"; down.setAttribute('aria-label',"Don't see anymore"); down.textContent='👎';
+      up.addEventListener('click', function(e){ e.preventDefault(); up.style.boxShadow='0 0 12px 2px rgba(0,255,140,.55)'; setTimeout(()=>up.style.boxShadow='', 400); });
+      down.addEventListener('click', function(e){ e.preventDefault(); down.style.boxShadow='0 0 12px 2px rgba(255,0,80,.55)'; setTimeout(()=>down.style.boxShadow='', 400); });
+      thumbs.appendChild(up); thumbs.appendChild(down);
+      item.appendChild(thumbs);
+    });
+  }
+  document.addEventListener('DOMContentLoaded', addThumbs);
+  var target = document.querySelector('#vault, body');
+  if(target && 'MutationObserver' in window){
+    var mo = new MutationObserver(addThumbs);
+    mo.observe(target, { childList:true, subtree:true });
+  }
+})();
+</script>
+
+
+<div id="pauseBadge" style="position:fixed; top:16px; right:16px; z-index:9999; display:none;
+  background:rgba(0,229,255,.1); border:1px solid rgba(0,229,255,.35); color:#e8feff;
+  padding:8px 10px; border-radius:12px; backdrop-filter:blur(3px); box-shadow:0 10px 30px rgba(0,229,255,.2); align-items:center; gap:8px;">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <rect x="7" y="5" width="3.5" height="14" rx="1" stroke="#00e5ff" stroke-width="2"/>
+    <rect x="13.5" y="5" width="3.5" height="14" rx="1" stroke="#00e5ff" stroke-width="2"/>
+  </svg>
+  <b>Paused</b> — Press P to resume
+</div>
+
+<!-- Momentum: place Start next to Pause; stack game above deck on mobile -->
+<script>
+(function(){
+  function placeStartButton(){
+    // Find controls row: look for a Pause button by id or text
+    var btnPause = document.querySelector('#pause, #pauseBtn, button[aria-label="Pause"]') ||
+                   Array.from(document.querySelectorAll('button')).find(b => /pause/i.test(b.textContent||''));
+    var controls = btnPause ? btnPause.parentElement : document.querySelector('.controls, .control-row');
+    if (!controls) return;
+
+    // Create Start button if not exists
+    if (!document.getElementById('momentumStartBtnInline')){
+      var start = document.createElement('button');
+      start.id = 'momentumStartBtnInline';
+      start.className = 'momentum-start-btn';
+      start.textContent = 'Start';
+      // Insert before Pause (or at end)
+      if (btnPause && btnPause.parentElement === controls){
+        controls.insertBefore(start, btnPause);
+      } else {
+        controls.appendChild(start);
+      }
+      start.addEventListener('click', restoreAndStart, { once:true });
+    }
+  }
+
+  function markPanels(){
+    // Mark the game panel (ancestor of first canvas)
+    var canvas = document.querySelector('canvas');
+    if (canvas){
+      var p = canvas.closest('.panel, .left, .main, .col, section, div') || canvas.parentElement;
+      if (p) p.classList.add('momentum-game-panel');
+    }
+    // Try to mark a deck/pdf panel by common selectors
+    var deck = document.querySelector('.deck, .deck-aside, .right, .sidebar, .pdf, .pitch, .panel-right, iframe, embed');
+    if (deck){
+      var pd = (deck.tagName === 'IFRAME' || deck.tagName === 'EMBED') ? deck.parentElement : deck;
+      if (pd) pd.classList.add('momentum-deck-panel');
+    }
+  }
+
+  function restoreAndStart(){
+    var orig = window.__MOMENTUM_RAF_ORIG__ || window.requestAnimationFrame;
+    var q = window.__MOMENTUM_RAF_QUEUE__ || [];
+    window.requestAnimationFrame = orig;
+    try { while(q.length) { orig(q.shift()); } } catch(e){}
+    var c = document.querySelector('canvas');
+    if (c){ c.style.removeProperty('display'); c.style.removeProperty('visibility'); }
+    try { window.startDemo && window.startDemo(); } catch(e){}
+    try { window.startGame && window.startGame(); } catch(e){}
+    try { window.initGame && window.initGame(); } catch(e){}
+  }
+
+  if (document.readyState === 'loading'){
+    document.addEventListener('DOMContentLoaded', function(){ placeStartButton(); markPanels(); });
+  } else {
+    placeStartButton(); markPanels();
+  }
+})();
+</script>
+
+</body>
+</html>
